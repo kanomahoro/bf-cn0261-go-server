@@ -393,6 +393,12 @@ func (s *Server) Handle(session *Session, packet protocol.Packet) error {
 	if (packet.ID == 710 || packet.ID == 2023) && s.handleTutorialScore(session, packet) {
 		return nil
 	}
+	// A tutorial stage has no room, so the respawn confirmation a round answers in
+	// handleRespawn never reaches it: its client times its own death and asks with
+	// C704, and S707 is the whole answer.
+	if tutorialRespawnPacketID(packet.ID) && s.handleTutorialRespawn(session, packet) {
+		return nil
+	}
 	// The pirate battle's waves, spawn frames, stage result and reward traffic are
 	// claimed here for the same reason: their numbers belong to other modes too.
 	if piratePacketID(packet.ID) && s.handlePiratePacket(session, packet) {

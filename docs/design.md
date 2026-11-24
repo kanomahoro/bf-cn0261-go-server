@@ -59,6 +59,11 @@ spawn_index = team * 10 + teammate_ordinal * stride + respawn_count % stride + 1
 `spawn_index%10 ∈ [1,8]`，不合法时宁可不发 `S708`；这条校验是最后一道闸，正常路径下
 `NextSpawnIndex` 已经保证了范围。
 
+**教程关卡没有房间**（`session.room == nil`），上面这条链不适用，改由教程态自己回答：
+`C704` 原样回显成 `S707`，`C705` 回 `S708`（marker 固定 `11` = 第 1 块第 1 个点）。
+它不经过 `BattleLife`，所以标记校验和 `respawn_count` 都不参与，落点以客户端 `C704` 回传为准
+（prologue 客户端自己发 `index=1`，编号关卡接受 `11`）。
+
 ## 地图传送点（portal）
 
 客户端走进地图上的传送区时会发游戏连接的 `C948 gcpPortalMove`（14 字节：三个坐标 + 区域号 `u16`），

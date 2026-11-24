@@ -2,6 +2,7 @@ package game
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"time"
 
@@ -121,6 +122,101 @@ func (s *Server) handleTutorialInStageReport(session *Session, packet protocol.P
 	s.log.Debug("[Tutorial] in-stage report dropped", "session", session.ID, "id", packet.ID,
 		"bytes", len(packet.Payload))
 	return nil
+}
+
+// tutorialRespawnPacketID reports the respawn traffic a stage answers: the client
+// confirms a death it timed itself with C704 gcpRespawn, and a stage that asks the
+// server for a spawn point first sends C705 gcpRequestRespawnIdx. A tutorial never
+// creates a room, so handleRespawn's room path cannot serve either of them.
+func tutorialRespawnPacketID(id uint16) bool {
+	switch id {
+	case 704, 705:
+		return true
+	}
+	return false
+}
+
+// tutorialRespawnMarker is the spawn point a stage offers when its client asks for
+// one (C705): the seat carries no team, so the offer names the start marker a
+// teamless seat falls back to elsewhere. The client answers with the point it
+// settled on, and that answer is what the grant echoes back.
+const tutorialRespawnMarker = 11
+
+func (s *Server) handleTutorialRespawn(session *Session, packet protocol.Packet) bool {
+	if !s.tutorialStagePlaying(session) {
+		return false
+	}
+	switch packet.ID {
+	case 704:
+		reply, claimed, err := tutorialRespawnReply(packet)
+		if err != nil {
+			s.log.Debug("[Tutorial] respawn request dropped", "session", session.ID, "error", err)
+			return true
+		}
+		if !claimed {
+			return false
+		}
+		if err := session.Send(reply); err != nil {
+			s.log.Debug("[Tutorial] respawn reply failed", "session", session.ID, "error", err)
+		}
+		return true
+	case 705:
+		offer, claimed, err := tutorialRespawnOffer(packet)
+		if err != nil {
+			s.log.Debug("[Tutorial] respawn offer dropped", "session", session.ID, "error", err)
+			return true
+		}
+		if !claimed {
+			return false
+		}
+		if err := session.Send(offer); err != nil {
+			s.log.Debug("[Tutorial] respawn offer failed", "session", session.ID, "error", err)
+		}
+		return true
+	}
+	return false
+}
+
+// tutorialRespawnOffer builds the S708 a stage sends when its client asks for a
+// spawn point (C705 gcpRequestRespawnIdx). The offer carries the actor and the
+// marker with its request flag set, which is what makes the client answer with
+// gcpRespawn instead of timing the death by itself.
+func tutorialRespawnOffer(packet protocol.Packet) (protocol.Packet, bool, error) {
+	if packet.ID != 705 {
+		return protocol.Packet{}, false, nil
+	}
+	// The index request shares the two-word shape of the other respawn requests but
+	// is not one of the ids the round's reader accepts, so it is read here.
+	r := protocol.NewReader(packet.Payload)
+	actor, err := r.Unsigned()
+	if err != nil {
+		return protocol.Packet{}, true, err
+	}
+	if _, err := r.Unsigned(); err != nil {
+		return protocol.Packet{}, true, err
+	}
+	if err := r.RequireEnd(); err != nil {
+		return protocol.Packet{}, true, err
+	}
+	if actor < 1000000 || actor >= protocol.PlayerObjectLimit {
+		return protocol.Packet{}, true, fmt.Errorf("respawn offer actor %d is outside the player range", actor)
+	}
+	return protocol.CreateRespawnOffer(actor, tutorialRespawnMarker), true, nil
+}
+
+// tutorialRespawnReply builds the S707 a tutorial stage answers with. The echo
+// keeps the actor and the spawn point the client sent: the stage carries one seat
+// and its client picks its own point, exactly as a teamless seat's confirmation is
+// adopted in a round.
+func tutorialRespawnReply(packet protocol.Packet) (protocol.Packet, bool, error) {
+	if packet.ID != 704 {
+		return protocol.Packet{}, false, nil
+	}
+	request, err := protocol.ReadRespawnRequest(packet)
+	if err != nil {
+		return protocol.Packet{}, true, err
+	}
+	return protocol.CreateRespawnReply(request.ObjectID, request.Value), true, nil
 }
 
 // tutorialBegin installs a fresh tutorial state and returns its generation. Any
