@@ -115,7 +115,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 
 1. 教程关卡内复活（prologue 客户端自选 `index=1`，编号关卡服务端回 `marker 11`）。
 2. 海盗营救公主 / 皮蛋小屋的 NPC 同步：游戏连接上的 AI / 固定刷怪器帧现在也会透传；
-   `32857` 不再从中继转发。真机双人局待验收。
+   `32857` 不再从中继转发。2026-11-28 双人局 6 张图真机通过。
 
 ## 10. 常见坑
 

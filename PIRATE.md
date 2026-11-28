@@ -1,6 +1,7 @@
 # 海盗模式（mode 101，wgtHorde）
 
 **状态：单人局 + 双人局真机通过**（v0.9.18 定版）：波次、怪物同步、仇恨、结算、计分（泡封 / 击爆 / 营救）均已验收。
+天使救援图（营救公主 / 皮蛋小屋）的双人 NPC 同步于 **2026-11-28** 复验通过，两个系列共 6 张图。
 
 - 客户端数据：国服 2015 客户端解包件（`MapMeta.xml`、`HotRandomMap.ini`），客户端数据不随仓库分发
 - 参考实现：`BubbleFighter.Fantasy` 源码（`packets/horde*.yaml`、`NpcBinding.cs`、`RoundFlow.Npc.cs`、`profiles/cn-717/`）
