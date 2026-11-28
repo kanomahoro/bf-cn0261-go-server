@@ -25,10 +25,10 @@
 | `[Defense] countdown ended without every seed confirmation` | Warn | 有座位没到种子确认，已兜底但值得看一眼 |
 | `[Defense] seeds forced without every character report` | Warn | 同上 |
 | `[Pirate] the run starts` / `wave` / `wave table` / `every wave cleared` / `stage reported` | Info | 每局/每波一条，多人结算排查靠它 |
-| `[Pirate] round start packet` / `spawn frame from the host` / `spawn group from the host` / `drop traffic ignored` | **Debug** | 逐波逐帧的过程细节（含 hex） |
+| `[Pirate] round start packet` / `spawn group from the host` / `peer frame forwarded` / `drop traffic ignored` | **Debug** | 逐波逐帧的过程细节（含 hex / `viaRelay` / `seats`） |
 | `[PveBoss] the round starts` / `the map ships no mission groups` / `mission started` / `mission cleared` / `mission timed out` / `mission failed: the citizen died` / `seat turned` / `nobody is left on the human side` / `stage reported` | Info | 每局/每任务/每次转队一条，BOSS 战排查靠它 |
 | `[PveBoss] points` / `score unit accepted` / `score unit ignored` / `counted item used` / `mob life point` / `loot box created` / `unclaimed room packet` / `a zombie seat came back` / `the raid starts` / `drop traffic ignored` | **Debug** | 每次加分/道具/血量/未认领包一条，量大（见文末实测） |
-| `loading timed out` / `[Bomb] the match settlement was dropped` / `[Bomb] the armed bomb was never reported` | Warn | 真异常，但已有兜底 |
+| `loading timed out` / `[Bomb] the match settlement was dropped` / `[Bomb] the armed bomb was never reported` / `[Pirate] spawn frame out of bounds` / `[Pirate] life point out of bounds` | Warn | 真异常，但已有兜底 |
 | `[Plaza] dropping a seat whose session is gone` | Debug | 断线清理的常态 |
 | `[Channel] move refused: single channel` | Debug | 客户端会重复请求，否则刷屏 |
 | `inbound` / `outbound` / `[Relay] inbound` / `[Relay] consumed` | Debug | 协议排查的基石，量大 |

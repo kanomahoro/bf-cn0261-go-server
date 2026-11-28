@@ -6,6 +6,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [`../AGENTS.md`](../AGENTS.md) | **新会话 / OpenCode 入口**：项目地图、构建与验证命令、硬约束、调试入口 |
 | [`../README.md`](../README.md) | 项目总览、**模式一览（含加入版本）**、一键安装、配置与端口、已知限制与排障 |
 | [`manual-install.md`](manual-install.md) | 手动安装、登录器与客户端连接步骤 |
 | [`configuration.md`](configuration.md) | `config/server.json` 每个字段的含义（端口、relay、日志、认证） |

@@ -183,11 +183,15 @@ internal/game/     房间、对局、生命状态机、道具补给、各模式
 internal/net/      游戏连接、认证(TLS)与中继
 internal/protocol/ 封包编解码
 internal/store/    持久化与结构校验
+internal/world/    地图 / 武器 / 防具 / 角色 / 复活 / 成长目录
+internal/admin/    HTTP 管理后台（默认关闭）
+internal/features/ 账号、票据、商店、角色、结算服务
 config/            默认配置与数据表（地图、武器、防御、角色、复活、成长）
 database/          数据库基线（baseline.sql）与导入脚本（migrate.sh）
 docs/              细节文档（安装、配置、数据库、后台、实现、发布、日志）
 launcher/          登录器（Python）
 tools/             一键安装脚本与结构清单生成
+AGENTS.md          OpenCode / 新会话的项目入口（自动读取）
 ```
 
 ## 已知限制
