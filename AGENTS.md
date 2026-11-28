@@ -118,7 +118,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 2. 海盗营救公主 / 皮蛋小屋的 NPC 同步：游戏连接上的 AI / 固定刷怪器帧现在也会透传；
    `32857` 不再从中继转发。2026-11-28 双人局 6 张图真机通过。
 3. 狙击海盗船正面突破（`rel_pirate02_frontal`）的 NPC 同步：开局 16 个 `32892` 创建帧走
-   游戏连接，已纳入 `SniperAiRound` 的兜底；真机待验收。
+   游戏连接，已纳入 `SniperAiRound` 的兜底；2026-11-29 双人局真机通过，NPC 移动/攻击/HUD 正常。
 
 ## 10. 常见坑
 
