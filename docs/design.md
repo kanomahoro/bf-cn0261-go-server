@@ -174,10 +174,16 @@ Go 版对齐这个语义：`internal/net/relay.go` 的 `relayForwardable` 先放
 所以**中继和游戏连接都不转发**；房主自己已经执行过，再发会让每只怪出现两次。
 
 中继只覆盖客户端放在中继连接上的帧。参考实现的对局 feed 同时接受**游戏连接**上未认领的 ≥ `0x8000`
-帧。海盗（101）的 AI 脚本图（`npc_pirate03_prison*`、`npc_village08_daohouse*`）会把固定 `CHR_SPAWNER`
-和天使的帧发在游戏连接上，所以 `internal/game/server.go` 在未认领分支对海盗房主再做一次
-game → peers 透传（`forwardPiratePeerFrame`）：优先走中继，没有中继连接时回退游戏连接，不回发送者。
-它只覆盖 `mode 101`；新增「房主客户端刷 NPC」的模式时，**两条入口都要接**，否则只有中继那张网会通。
+帧。两类地图的 AI 跑在房主客户端上，并把固定刷怪帧发在游戏连接里：
+
+- 海盗（101）的 `npc_pirate03_prison*` / `npc_village08_daohouse*`（`*_horde.ini`）
+- 狙击（12）的 `rel_pirate02_frontal`（`rel_pirate02_frontal_sniper.ini`，16 个 `CHR_SPAWNER`）
+
+所以 `internal/game/server.go` 在未认领分支对这两类房主再做一次 game → peers 透传
+（`forwardHostPeerFrame`）：优先走中继，没有中继连接时回退游戏连接，不回发送者。判定条件是
+`room.PirateRound() || room.SniperAiRound()`，并且用 `StartedReport()` 覆盖加载/倒计时阶段
+（狙击图的 16 个 `32892` 就在 `[Round] started` 之前发出）。普通狙击图和其它模式不受影响。
+新增「房主客户端刷 NPC」的模式时，**两条入口都要接**，否则只有中继那张网会通。
 
 道具族的校验（`itemRelayAllowed`）仍然决定**服务端是否把它记进箱子表**、以及**游戏连接路径要不要
 再转发一次**；中继路径的传播不再受它限制——这是与参考实现一致的取舍，代价是非法箱子帧也会被

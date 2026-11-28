@@ -191,7 +191,7 @@ func (s *Server) handlePiratePacket(session *Session, packet protocol.Packet) bo
 				"bytes", len(packet.Payload))
 			return true
 		}
-		s.forwardPiratePeerFrame(session, room, packet)
+		s.forwardHostPeerFrame(session, room, packet)
 
 	case 32862, 32892, 32866, 32873:
 		// Concrete NPC frames. The match relay carries the frames the host puts on
@@ -207,7 +207,7 @@ func (s *Server) handlePiratePacket(session *Session, packet protocol.Packet) bo
 				"id", packet.ID, "bytes", len(packet.Payload))
 			return true
 		}
-		s.forwardPiratePeerFrame(session, room, packet)
+		s.forwardHostPeerFrame(session, room, packet)
 	case 724:
 		s.pirateStageResult(session, room, packet)
 	case 736, 2021, 735:
@@ -227,17 +227,17 @@ func (s *Server) handlePiratePacket(session *Session, packet protocol.Packet) bo
 	return true
 }
 
-// forwardPiratePeerFrame hands one host-authored gpp frame to every other seat
-// of a pirate round. The reference forwards every unclaimed frame at or above
-// 0x8000, whether it arrived on the game connection or on the match relay
-// (round_feed_passthrough). The relay already carries the frames the client puts
-// on the relay, so this path only sees the ones that arrived on the game socket
-// -- the angel-rescue maps' AI script emits its fixed spawner traffic there.
-// A relay transport is preferred and the game connection is the fallback for a
-// seat that has none, exactly like the spawn forwarding this mode had before the
-// relay whitelist took over. The sender already applied its own copy, so it is
-// never echoed.
-func (s *Server) forwardPiratePeerFrame(session *Session, room *Room, packet protocol.Packet) {
+// forwardHostPeerFrame hands one host-authored gpp frame to every other seat
+// of a round whose map runs its AI on the room master's client. The reference
+// forwards every unclaimed frame at or above 0x8000, whether it arrived on the
+// game connection or on the match relay (round_feed_passthrough). The relay
+// already carries the frames the client puts on the relay, so this path only
+// sees the ones that arrived on the game socket -- the pirate battle's
+// angel-rescue maps and the sniper battle's frontal-breakthrough map emit their
+// fixed spawner traffic there. A relay transport is preferred and the game
+// connection is the fallback for a seat that has none. The sender already
+// applied its own copy, so it is never echoed.
+func (s *Server) forwardHostPeerFrame(session *Session, room *Room, packet protocol.Packet) {
 	relayed, sent := 0, 0
 	for _, member := range room.View() {
 		if !member.Occupied || member.Session == nil || member.Slot == session.slot {
@@ -252,7 +252,7 @@ func (s *Server) forwardPiratePeerFrame(session *Session, room *Room, packet pro
 			sent++
 		}
 	}
-	s.log.Debug("[Pirate] peer frame forwarded", "room", room.ID, "id", packet.ID,
+	s.log.Debug("[Round] host peer frame forwarded", "room", room.ID, "id", packet.ID,
 		"bytes", len(packet.Payload), "seats", sent, "viaRelay", relayed)
 }
 

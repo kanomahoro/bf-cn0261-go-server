@@ -2,6 +2,39 @@
 
 ## 未发布（准备推送，版本号待定）
 
+### 狙击：海盗船正面突破的 NPC 同步
+
+现象：`rel_pirate02_frontal`（海盗船正面突破，狙击 12）双人局里，双方都能看到红蓝两边的
+NPC，但非房主一侧的 NPC 不移动、不攻击，攻击敌对 NPC 没有反应，右上角也没有 NPC 相互击杀
+记录；房主一侧正常，玩家仍会被敌对 NPC 泡封和击爆。
+
+根因：这张图是狙击模式唯一带 `AIScriptFileName` 的地图（`rel_pirate02_frontal_sniper.ini`），
+`_sniper.ini` 里有 16 个 `CHR_SPAWNER`（pirate/navy gatekeeper 与普通兵）。开局时房主在
+**游戏连接**上发出这 16 个 `32892 gppCreateAIObject`，而上一版的海盗兜底只认
+`room.PirateRound()`，这 16 帧全部落到 `unhandled packet`；非房主只有自己地图里的静态 NPC，
+后续中继转发来的 `32891/32893` 移动帧指向它从未创建的对象 ID，所以 NPC 不动、攻击无效、
+HUD 也没有击杀记录。
+
+证据（2026-11-28 `Server.log`，room 1，mode 12）：
+
+- 23:15:18.747–.752：session 1（房主）游戏连接连续 16 条 `inbound id=32892`，每条紧跟
+  `unhandled packet id=32892`；与 `_sniper.ini` 的 `CHR_SPAWNER_COUNT=16` 完全对应
+- 23:15:21 起：`32891` / `32893` 等移动帧全部在 `[Relay] inbound`，中继本来就在转发
+- 23:15:23.763：`[Round] started mode=12`，即 16 个创建帧发生在开局前的加载/倒计时阶段
+
+改动：
+
+- 新增 `Room.SniperAiRound()`：`mode == 12` 且当前地图是 `rel_pirate02_frontal`
+- `server.go` 的游戏连接兜底从 `room.PirateRound()` 扩展到
+  `room.PirateRound() || room.SniperAiRound()`，仍只认房主、只转发未认领的 `>= 0x8000`、
+  排除 `32857/32904/32840`，并保留 `StartedReport()` 以覆盖加载/倒计时
+- `forwardPiratePeerFrame` 改名为中性的 `forwardHostPeerFrame`，日志改为
+  `[Round] host peer frame forwarded`；转发策略不变（优先中继、无中继回退游戏连接、不回发送者）
+
+影响：游戏侧透传只多覆盖 `mode 12` 的 `rel_pirate02_frontal`；普通狙击图、海盗 6 张图和其他
+模式（1/3/8/13/14/18/19/20）不变。本次日志没有 `32920`/`32841`/`32852-32862`，所以不动
+`npcRounds` 和血量处理。验证：`go build` / `go vet` / 临时单测通过；真机双人局待验收。
+
 ### 海盗：营救公主 / 皮蛋小屋的 NPC 同步
 
 现象：`npc_pirate03_prison01-03`（营救公主）和 `npc_village08_daohouse01-03`（皮蛋小屋）
@@ -18,7 +51,7 @@
 - `handlePiratePacket` 对 `32862/32866/32873/32892/32920` 补游戏连接转发；
 - `server.go` 对海盗房主未认领的 `>= 0x8000` 帧做兜底透传（排除 `32857/32904/32840`），
   覆盖 AI 脚本的 ini、固定刷怪器、mob 动作与 mob 救援帧；
-- 新增 `forwardPiratePeerFrame`：优先中继、没有中继连接时回退游戏连接，只发其他座位，不回发送者；
+- 新增 `forwardHostPeerFrame`：优先中继、没有中继连接时回退游戏连接，只发其他座位，不回发送者；
 - `relayForwardable` 不再转发 `32857`：房主本地队列已经展开刷怪组，中继再发会让每只怪出现两次；
 - 只认房主上报；非房主的 NPC 帧忽略。
 

@@ -88,14 +88,15 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 - 统一写 `C2S` / `S2C`；同一号双向时显式写方向。`S729` 是计分板，`S711` 是道具包，别混。
 - 客户端对局内 peer 帧有**两条入口**：中继连接和游戏连接。参考实现是 `round_feed_passthrough`
   （≥ `0x8000` 未认领帧两条都透传）。Go 版中继按 ≥ `0x8000` 全量转发（`32840`/`32904`/`32857`
-  例外），游戏连接的海盗 NPC 帧由 `forwardPiratePeerFrame` 兜底；`32857` 两条都不转（房主本地展开）。
+  例外），游戏连接的房主 NPC 帧由 `forwardHostPeerFrame` 兜底（海盗 101 的天使救援图 +
+  狙击 12 的 `rel_pirate02_frontal`）；`32857` 两条都不转（房主本地展开）。
 - 服务端不算伤害，只校验客户端上报的击倒/泡封/救援/踢击并计分；这是 2015 原版行为，不是遗漏。
 
 ## 7. 调试入口
 
 1. `config/server.json` 的 `logging.level` 改 `debug`，日志在 `Logs/Server.log`（5 MB × 3）。
 2. 常用 grep：`\[Round\]`、`\[Relay\] registration timeout`、`game result packet rejected`、
-   `\[Session\] handle failure`、`\[Pirate\] peer frame forwarded`、`\[Zombie\]`、`\[PveBoss\]`。
+   `\[Session\] handle failure`、`\[Round\] host peer frame forwarded`、`\[Zombie\]`、`\[PveBoss\]`。
 3. `[Round] cancelled` 会带调用点 `caller`；`settlement clamped` 带经验/金币前后值。
 4. 管理后台默认关闭；开启需自填 token（≥16 字符），只绑 `127.0.0.1`。
 5. 无登录器测试：`--create-account`、`--issue-ticket`；`--check-config` 不连库。
@@ -111,11 +112,13 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 
 ## 9. 当前未发布状态（2026-11）
 
-版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有两条：
+版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有三条：
 
 1. 教程关卡内复活（prologue 客户端自选 `index=1`，编号关卡服务端回 `marker 11`）。
 2. 海盗营救公主 / 皮蛋小屋的 NPC 同步：游戏连接上的 AI / 固定刷怪器帧现在也会透传；
    `32857` 不再从中继转发。2026-11-28 双人局 6 张图真机通过。
+3. 狙击海盗船正面突破（`rel_pirate02_frontal`）的 NPC 同步：开局 16 个 `32892` 创建帧走
+   游戏连接，已纳入 `SniperAiRound` 的兜底；真机待验收。
 
 ## 10. 常见坑
 
@@ -126,4 +129,4 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 | 启动报 `database structure does not match this build` | 库结构与二进制不一致；按报错补结构或 `migrate.sh --force`（先备份） |
 | 广场留下幽灵座位 | 断线顺序：`closing` 是否先置，是否所有回流都走 `enterPlaza` |
 | 某模式包被错误处理器接走 | 教程 / 海盗 / PVE 闸门必须在 `switch` 之前；看 `[Session] handle failure` |
-| 只有天使救援图 NPC 不同步 | 游戏连接 gpp 帧是否透传；`32857` 是否被误转发；见 `PIRATE.md` §3.2 |
+| 只有天使救援图 / 狙击正面突破的 NPC 不动或不同步 | 游戏连接 gpp 帧是否透传；`32857` 是否被误转发；见 `PIRATE.md` §3.2、`docs/design.md` 的中继策略 |

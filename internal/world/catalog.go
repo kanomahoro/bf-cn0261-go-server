@@ -104,7 +104,8 @@ const (
 // competitive set the catalog carries is 57: the extra rows are
 // rel_Stadium03_StardustArena (isZombieModeMap, isSinglePvpModeMap) and
 // rel_pirate02_frontal (isSniperModeMap). Both ship their own map .ini, so they
-// are playable once the mode's pool admits them.
+// are playable once the mode's pool admits them; rel_pirate02_frontal also ships
+// an AIScriptFileName (_sniper.ini) and runs client-hosted NPCs.
 var modeExtraMaps = map[uint32][]Map{
 	zombieModeID: {{
 		ResourceName: "rel_Stadium03_StardustArena", Theme: "Stadium", Difficulty: 4,

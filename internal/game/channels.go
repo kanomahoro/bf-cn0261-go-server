@@ -130,8 +130,25 @@ func (d *ChannelDirectory) Cancel(sessionID uint64, accountID uint32) {
 // sniperModeID is the client's sniper battle (wgtSniper). The round is the
 // ordinary competitive one -- two teams, the create request's clock and score
 // limit, no boxes -- and the client restricts the weapon set on its own, so the
-// server has no rule of its own for the mode.
+// server has no rule of its own for the mode. One of its maps
+// (rel_pirate02_frontal) runs its AI on the room master's client, so the round
+// has to pass the host's game-connection NPC frames on (SniperAiRound).
 const sniperModeID = 12
+
+// sniperAiMap is the sniper mode's only map with an AIScriptFileName
+// (rel_pirate02_frontal_sniper.ini). Its 16 fixed CHR_SPAWNERs and their AI are
+// created by the room master; the other sniper maps have no NPCs.
+const sniperAiMap = "rel_pirate02_frontal"
+
+// SniperAiRound reports whether the room is running the sniper AI map. Its NPC
+// frames are authored by the room master and must be passed to the other seats
+// on the game connection, exactly like the pirate battle's angel-rescue maps.
+func (r *Room) SniperAiRound() bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.Setting.Game.Mode == sniperModeID &&
+		protocol.FromU16(r.Setting.Game.Strings16[1]) == sniperAiMap
+}
 
 // captainModeID is the client's Captain battle (wgtCaptain). The round is the
 // ordinary competitive one -- two teams, the create request's clock and score
