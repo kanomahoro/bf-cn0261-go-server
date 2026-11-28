@@ -2,6 +2,58 @@
 
 ## 未发布（准备推送，版本号待定）
 
+### 狙击：NPC 泡封玩家后的爆裂计分
+
+现象：`rel_pirate02_frontal` 双人局里，玩家被 NPC 泡封后，再由另一名玩家射爆/踢爆，爆裂者
+不计分；普通玩家互相泡封再爆裂是正常的。
+
+日志证据（`Server.1.log`，room 1，mode 12）：
+
+```text
+00:02:43.239 inbound id=32801
+00:02:43.240 peer life slot=0 id=32801 kind=6 accepted=false
+             victim=1000000 victimState=active actor=0
+00:02:47.257 peer kick slot=0 kind=2 accepted=false
+             victim=1000000 actor=1100000 victimState=active
+             succeeded=true special=true room=1
+```
+
+`32801` 是 `gppLockInto`（进入泡泡锁定），客户端对 NPC 泡玩家只发这一条；服务端的
+`LifeBubbleSettled` 分支只接受已经 `bubbled` 的玩家，`active → bubbled` 被丢掉。随后玩家
+射爆时，`ApplyKick` 看到受害者仍是 `active`，`KickConfirmed special=true` 被拒，所以不计分。
+
+作为对照，同一份日志里玩家泡玩家的链路是正常的：
+
+```text
+00:05:50.137 peer life slot=1 id=32787 kind=0 accepted=true
+             victim=1100000 victimState=bubbled actor=1000000
+00:05:55.822 peer kick slot=1 kind=2 accepted=true
+             victim=1100000 actor=1000000 victimState=kicked special=true
+```
+
+根因是状态机，不是计分公式：NPC 泡封没有把座位置成 `bubbled`。
+
+改动：
+
+- `BattleLife` 新增 `npcFeed`，只在狙击 `rel_pirate02_frontal` 打开；它和 `npcRounds` 分开，
+  因为后者会给海盗/PVE 的 NPC 击杀计分，而这张图不应该。
+- `32801 gppLockInto` 在 `npcFeed` 回合里允许 `active/stunned → bubbled`，并照常标记
+  `bubbleSettled`；普通模式仍要求先有 `32787`。
+- NPC 作为 actor 的 `32787` 只移动玩家状态（泡泡/直接死亡），不计任何分；
+  NPC 作为 victim 的 life/kick 帧返回“未计分但可转发”，不再在游戏连接路径上提前丢弃。
+- `ApplyKick` 对 NPC victim/actor 走 `npcForward`：只转发，不增加 Pang；玩家爆裂玩家仍走
+  原有 `KickConfirmed` 路径计分。
+
+设计判断：**玩家击杀 NPC 不计分**。Fantasy 的 `CreditKill`/`CreditAction` 只认
+`ScoreMember`/`LifeActor` 的玩家座位或服务端 Bot；客户端侧 AI NPC 不是计分对象。
+`RoundFlow.Life` 的 `Bubbled` 对 NPC 攻击者仍会执行 `actor.Life.Bubble()`，但
+`CreditAction` 的 reporter 为 `null`，所以只改状态不加分；玩家再爆裂时 `CreditKill` 给
+爆裂者计分。若把狙击也设成 `npcRounds`，玩家刷 NPC 就能刷到 40 分，和这张 PvP 图的设计冲突。
+
+影响：`npcFeed` 只在 `mode 12 + rel_pirate02_frontal` 生效；普通狙击图、海盗 6 张图、
+PVE 16 和其他模式（1/3/8/13/14/18/19/20）不变。验证：`go build` / `go vet` / 临时单测通过；
+真机双人局待验收。
+
 ### 狙击：海盗船正面突破的 NPC 同步
 
 现象：`rel_pirate02_frontal`（海盗船正面突破，狙击 12）双人局里，双方都能看到红蓝两边的

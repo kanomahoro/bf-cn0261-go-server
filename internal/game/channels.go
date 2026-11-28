@@ -140,14 +140,21 @@ const sniperModeID = 12
 // created by the room master; the other sniper maps have no NPCs.
 const sniperAiMap = "rel_pirate02_frontal"
 
+// sniperAiSetting reports whether one game setting selects the sniper AI map.
+// It is used by the room method and by bindLife, which already holds the room
+// lock and must not take it again.
+func sniperAiSetting(game protocol.GameSetting) bool {
+	return game.Mode == sniperModeID &&
+		protocol.FromU16(game.Strings16[1]) == sniperAiMap
+}
+
 // SniperAiRound reports whether the room is running the sniper AI map. Its NPC
 // frames are authored by the room master and must be passed to the other seats
 // on the game connection, exactly like the pirate battle's angel-rescue maps.
 func (r *Room) SniperAiRound() bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	return r.Setting.Game.Mode == sniperModeID &&
-		protocol.FromU16(r.Setting.Game.Strings16[1]) == sniperAiMap
+	return sniperAiSetting(r.Setting.Game)
 }
 
 // captainModeID is the client's Captain battle (wgtCaptain). The round is the

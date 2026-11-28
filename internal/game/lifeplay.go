@@ -23,6 +23,11 @@ func (s *Server) bindLife(room *Room) error {
 	// mob victim and a mob attacker would otherwise look like a protocol error and
 	// cost the connection.
 	life.npcRounds = room.Setting.Game.Mode == pirateModeID || room.Setting.Game.Mode == pveBossModeID
+	// The sniper AI map's NPCs are not score members: they may bubble a seat, but
+	// only the seat's state moves. A later player pop still scores through the
+	// ordinary kick path. Do not fold this into npcRounds: that would count NPC
+	// kills toward the match total.
+	life.npcFeed = sniperAiSetting(room.Setting.Game)
 	for slot := range room.slots {
 		entry := room.slots[slot]
 		if entry.session == nil {

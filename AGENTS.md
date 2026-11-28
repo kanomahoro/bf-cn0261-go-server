@@ -112,13 +112,16 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 
 ## 9. 当前未发布状态（2026-11）
 
-版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有三条：
+版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有四条：
 
 1. 教程关卡内复活（prologue 客户端自选 `index=1`，编号关卡服务端回 `marker 11`）。
 2. 海盗营救公主 / 皮蛋小屋的 NPC 同步：游戏连接上的 AI / 固定刷怪器帧现在也会透传；
    `32857` 不再从中继转发。2026-11-28 双人局 6 张图真机通过。
 3. 狙击海盗船正面突破（`rel_pirate02_frontal`）的 NPC 同步：开局 16 个 `32892` 创建帧走
    游戏连接，已纳入 `SniperAiRound` 的兜底；2026-11-29 双人局真机通过，NPC 移动/攻击/HUD 正常。
+4. 狙击 NPC 泡封玩家后的爆裂计分：`BattleLife.npcFeed` 只在这张图打开，允许 `32801` 把
+   `active → bubbled`，NPC 的 life/kick 帧只转发不计分；玩家爆裂仍按 `KickConfirmed` 计分。
+   普通狙击图和其它模式不变，真机待验收。
 
 ## 10. 常见坑
 
@@ -129,4 +132,4 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 | 启动报 `database structure does not match this build` | 库结构与二进制不一致；按报错补结构或 `migrate.sh --force`（先备份） |
 | 广场留下幽灵座位 | 断线顺序：`closing` 是否先置，是否所有回流都走 `enterPlaza` |
 | 某模式包被错误处理器接走 | 教程 / 海盗 / PVE 闸门必须在 `switch` 之前；看 `[Session] handle failure` |
-| 只有天使救援图 / 狙击正面突破的 NPC 不动或不同步 | 游戏连接 gpp 帧是否透传；`32857` 是否被误转发；见 `PIRATE.md` §3.2、`docs/design.md` 的中继策略 |
+| 只有天使救援图 / 狙击正面突破的 NPC 不动、不同步，或 NPC 泡封后爆裂不计分 | 游戏连接 gpp 帧是否透传；`32857` 是否被误转发；`32801` 是否进入 `bubbled`；见 `PIRATE.md` §3.2、`docs/design.md` 的「NPC 泡封与计分」 |

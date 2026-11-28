@@ -110,6 +110,23 @@ applied  = after - before'           # 界面与结果表都显示这个值
   里面，现场可以直接对数；`S729` 被协议拒绝、角色重载失败、`S105` 刷新失败这三种玩家能
   感知的错误是 WARN
 
+## NPC 泡封与计分（狙击 AI 图）
+
+狙击 12 的 `rel_pirate02_frontal` 带客户端 AI：16 个 `CHR_SPAWNER` 的 gatekeeper / pirate / navy 不是
+服务端座位，不能按玩家计分。规则拆成两件事：
+
+- **状态**：NPC 可以把玩家泡封；客户端对这条链路只发 `32801 gppLockInto`。`BattleLife.npcFeed`
+  允许该回合把 `active/stunned` 的受害座位置成 `bubbled`，这样之后玩家射爆/踢爆时
+  `KickConfirmed special=true` 仍能正常计分。
+- **计分**：只有 `ScoreMember` 里的玩家座位（以及服务端 Bot）能得分。NPC 作为 victim 的
+  bubble/pang 一律不加分；NPC 作为 actor 只改玩家状态，不加分。life/kick 帧仍原样转发，
+  所以客户端 HUD 的 NPC 互相击杀表现不受影响。
+
+`npcFeed` 和 `npcRounds` 必须分开：后者是海盗 101 / PVE 16 的“NPC 击杀给玩家计分”，
+狙击 AI 图不能打开它，否则队伍可以刷 NPC 到 40 分。Fantasy 的 `CreditKill`/`CreditAction`
+同样只认座位；`RoundFlow.Life` 的 `Bubbled` 即使 initiator 是 NPC 也会执行
+`actor.Life.Bubble()`，但 reporter 为 `null`，因此只改状态、不加分。
+
 ## 队伍分配与平衡
 
 进房时按**人数较少的一队**分配（原版 `ChooseTeam` 同款），手动换队（`C515`）受

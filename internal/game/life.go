@@ -72,6 +72,12 @@ type BattleLife struct {
 	// Those reports score for the character they name, or change the seat's state
 	// when the attacker is a mob (2026-11-14: bubbles, pops and rescues counted 0).
 	npcRounds bool
+	// npcFeed marks the sniper battle's client-hosted AI map. Its NPCs can bubble
+	// a seat, but they are not score members: the seat still has to enter the
+	// bubble state so a later player pop scores, while NPC victims and attackers
+	// are forwarded without any bubble/pang credit. It is deliberately separate
+	// from npcRounds, which scores the pirate and raid mobs.
+	npcFeed bool
 	// specialKickScores marks the round whose client reports a bubble popped by a
 	// weapon as a special kick: the sniper battle, the one mode where that report
 	// was seen (2026-11-11). Any other round keeps refusing it, so a mode that
@@ -295,6 +301,11 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 		if l.npcRounds {
 			return l.applyNpcVictim(event)
 		}
+		if l.npcFeed {
+			// A client-hosted NPC is not a seat: the event is forwarded by the
+			// caller, but nothing here can score or change a player state.
+			return false, nil
+		}
 		return false, err
 	}
 
@@ -316,7 +327,16 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 		}
 		victim := &l.players[victimSlot]
 		if victim.state != stateBubbled {
-			return false, nil
+			// The sniper AI map's NPC bubble only reports gppLockInto (32801):
+			// the NPC has no seat that could send 32787, so the lock-in is the
+			// transition itself. Ordinary rounds keep requiring an earlier bubble.
+			if event.Kind != protocol.LifeBubbleSettled || !l.npcFeed || !hittable(victim.state) {
+				return false, nil
+			}
+			victim.state = stateBubbled
+			victim.bubbleSettled = false
+			victim.deadReported = false
+			l.clearTransient(victim)
 		}
 		if event.Kind == protocol.LifeBubbleSettled {
 			if victim.bubbleSettled {
@@ -364,6 +384,9 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 	if err != nil {
 		if l.npcRounds {
 			return l.applyNpcActor(sourceSlot, victimSlot, event)
+		}
+		if l.npcFeed {
+			return l.applyNpcFeed(sourceSlot, victimSlot, event)
 		}
 		return false, err
 	}
@@ -563,6 +586,16 @@ func hittable(state lifeState) bool {
 // other seat an enemy, which is why the team comparison alone cannot decide it.
 func (l *BattleLife) opposes(a, b uint8) bool { return l.teamless || a != b }
 
+// npcForward turns an unbound object in a sniper AI round into a plain
+// pass-through: the client already applied the event, so the caller forwards it
+// and no seat is credited. Ordinary rounds keep their validation error.
+func (l *BattleLife) npcForward(err error) (bool, error) {
+	if l.npcFeed {
+		return false, nil
+	}
+	return false, err
+}
+
 // ApplyKick processes one kick event.
 //
 // The original tallies a Pang when the kicker confirms a successful kick on an
@@ -585,20 +618,26 @@ func (l *BattleLife) ApplyKick(sourceSlot uint8, event protocol.PeerKickEvent) (
 			return false, nil
 		}
 	}
+	if l.npcFeed {
+		if _, err := l.find(event.Victim); err != nil {
+			// A client-hosted NPC is not a seat: forward the report, never score it.
+			return false, nil
+		}
+	}
 	switch event.Kind {
 	case protocol.KickHumiliationStart, protocol.KickHumiliationEnd:
 		if _, err := l.find(event.Actor); err != nil {
-			return false, err
+			return l.npcForward(err)
 		}
 		if _, err := l.find(event.Victim); err != nil {
-			return false, err
+			return l.npcForward(err)
 		}
 		return true, nil
 
 	case protocol.KickGotKicked:
 		victimSlot, err := l.find(event.Victim)
 		if err != nil {
-			return false, err
+			return l.npcForward(err)
 		}
 		if err := l.validateReporter(sourceSlot, event.Victim); err != nil {
 			return false, err
@@ -613,7 +652,7 @@ func (l *BattleLife) ApplyKick(sourceSlot uint8, event protocol.PeerKickEvent) (
 	case protocol.KickFailed, protocol.KickEnd:
 		actorSlot, err := l.find(event.Actor)
 		if err != nil {
-			return false, err
+			return l.npcForward(err)
 		}
 		if err := l.validateReporter(sourceSlot, event.Actor); err != nil {
 			return false, err
@@ -624,11 +663,11 @@ func (l *BattleLife) ApplyKick(sourceSlot uint8, event protocol.PeerKickEvent) (
 	case protocol.KickStart:
 		actorSlot, err := l.find(event.Actor)
 		if err != nil {
-			return false, err
+			return l.npcForward(err)
 		}
 		victimSlot, err := l.find(event.Victim)
 		if err != nil {
-			return false, err
+			return l.npcForward(err)
 		}
 		if err := l.validateReporter(sourceSlot, event.Actor); err != nil {
 			return false, err
@@ -647,11 +686,11 @@ func (l *BattleLife) ApplyKick(sourceSlot uint8, event protocol.PeerKickEvent) (
 	// 32794 try, 32795 confirmed, 32796 protected
 	victimSlot, err := l.find(event.Victim)
 	if err != nil {
-		return false, err
+		return l.npcForward(err)
 	}
 	actorSlot, err := l.find(event.Actor)
 	if err != nil {
-		return false, err
+		return l.npcForward(err)
 	}
 	// The reference protocol splits reporter duties: contact attempts come from
 	// the kicker, while the outcome (confirmed/protected) is reported by the
@@ -844,6 +883,34 @@ func (l *BattleLife) applyNpcActor(sourceSlot uint8, victimSlot uint8, event pro
 		return false, nil
 	}
 	victim.state = stateBubbled
+	victim.bubbleSettled = false
+	victim.deadReported = false
+	l.clearTransient(victim)
+	return true, nil
+}
+
+// applyNpcFeed handles one report whose attacker is a client-hosted NPC on the
+// sniper AI map. The NPC is not a score member, so only the seat's life state
+// moves: a knockdown bubbles (or directly kills) the victim, while every other
+// event is passed through for the caller to forward. Returning a nil error is
+// what lets the game connection carry the report to the other seats; relay
+// traffic is already forwarded by the relay itself.
+func (l *BattleLife) applyNpcFeed(sourceSlot uint8, victimSlot uint8, event protocol.PeerLifeEvent) (bool, error) {
+	if event.Kind != protocol.LifeKnocked {
+		return false, nil
+	}
+	if sourceSlot != victimSlot {
+		return false, nil
+	}
+	victim := &l.players[victimSlot]
+	if !hittable(victim.state) {
+		return false, nil
+	}
+	if event.DirectDeath {
+		victim.state = stateDying
+	} else {
+		victim.state = stateBubbled
+	}
 	victim.bubbleSettled = false
 	victim.deadReported = false
 	l.clearTransient(victim)
