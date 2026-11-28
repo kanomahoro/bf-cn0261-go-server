@@ -178,23 +178,36 @@ func (s *Server) handlePiratePacket(session *Session, packet protocol.Packet) bo
 		// gppLifePoint: the host's mob life points. The reference forwards these to the
 		// other seats and does NOT echo them back to their sender on this build
 		// (SpawnGroupRelayTests: cn-717 asserts IncludeSender == false, because the sender
-		// already applied its own copy), so this case consumes the report without an
-		// echo. Without it the generic player life handler refuses a mob's object id with
-		// ErrInvalidPacket, and that drops the connection.
+		// already applied its own copy). Without this case the generic player life
+		// handler refuses a mob's object id with ErrInvalidPacket, and that drops the
+		// connection. A report that arrives on the relay is forwarded by the relay
+		// itself; one that arrives on the game connection (the AI-script maps do this)
+		// has to be handed on here.
+		if !s.pirateHostReady(session, room, packet.ID) {
+			return true
+		}
 		if len(packet.Payload) == 0 || len(packet.Payload) > pirateMaxNpcBody {
 			s.log.Warn("[Pirate] life point out of bounds", "session", session.ID,
 				"bytes", len(packet.Payload))
 			return true
 		}
-		s.log.Debug("[Pirate] mob life point from the host", "room", room.ID,
-			"bytes", len(packet.Payload))
+		s.forwardPiratePeerFrame(session, room, packet)
 
 	case 32862, 32892, 32866, 32873:
-		// Concrete NPC frames are not repeated by the round on this build: the match
-		// relay carries a gpp frame to the other seats itself, and echoing it here
-		// would create every mob twice.
-		s.log.Debug("[Pirate] spawn frame from the host", "room", room.ID,
-			"id", packet.ID, "bytes", len(packet.Payload))
+		// Concrete NPC frames. The match relay carries the frames the host puts on
+		// the relay, but the reference's round feed is a pass-through on the game
+		// connection too, and the two angel-rescue maps' native AI script emits its
+		// fixed spawner frames there. Hand a game-connection frame on as well, or the
+		// other seats never see the guardians and the angel.
+		if !s.pirateHostReady(session, room, packet.ID) {
+			return true
+		}
+		if len(packet.Payload) == 0 || len(packet.Payload) > pirateMaxNpcBody {
+			s.log.Warn("[Pirate] spawn frame out of bounds", "session", session.ID,
+				"id", packet.ID, "bytes", len(packet.Payload))
+			return true
+		}
+		s.forwardPiratePeerFrame(session, room, packet)
 	case 724:
 		s.pirateStageResult(session, room, packet)
 	case 736, 2021, 735:
@@ -212,6 +225,35 @@ func (s *Server) handlePiratePacket(session *Session, packet protocol.Packet) bo
 		_ = session.Send(protocol.Packet{ID: 744})
 	}
 	return true
+}
+
+// forwardPiratePeerFrame hands one host-authored gpp frame to every other seat
+// of a pirate round. The reference forwards every unclaimed frame at or above
+// 0x8000, whether it arrived on the game connection or on the match relay
+// (round_feed_passthrough). The relay already carries the frames the client puts
+// on the relay, so this path only sees the ones that arrived on the game socket
+// -- the angel-rescue maps' AI script emits its fixed spawner traffic there.
+// A relay transport is preferred and the game connection is the fallback for a
+// seat that has none, exactly like the spawn forwarding this mode had before the
+// relay whitelist took over. The sender already applied its own copy, so it is
+// never echoed.
+func (s *Server) forwardPiratePeerFrame(session *Session, room *Room, packet protocol.Packet) {
+	relayed, sent := 0, 0
+	for _, member := range room.View() {
+		if !member.Occupied || member.Session == nil || member.Slot == session.slot {
+			continue
+		}
+		if s.relay != nil && s.relay.SendToSlot(room.ID, uint8(member.Slot), packet) {
+			relayed++
+			sent++
+			continue
+		}
+		if member.Session.Send(packet) == nil {
+			sent++
+		}
+	}
+	s.log.Debug("[Pirate] peer frame forwarded", "room", room.ID, "id", packet.ID,
+		"bytes", len(packet.Payload), "seats", sent, "viaRelay", relayed)
 }
 
 // pirateHostReady reports whether the packet comes from the room master in a

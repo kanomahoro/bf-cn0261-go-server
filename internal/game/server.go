@@ -593,6 +593,18 @@ func (s *Server) Handle(session *Session, packet protocol.Packet) error {
 	if protocol.IsPeerAction(packet.ID) {
 		return s.handlePeerAction(session, packet)
 	}
+	// The reference's round feed passes every unclaimed frame at or above 0x8000
+	// through from the game connection as well as the match relay. A pirate
+	// round's native AI script (the two angel-rescue maps) emits its fixed
+	// spawner and mob-action frames on the game socket, and the relay never sees
+	// them; without this the other seats keep a stale or missing set of NPCs.
+	// 32857 stays with the host, which expands its spawn groups locally.
+	if room := session.room; room != nil && packet.ID >= 0x8000 &&
+		packet.ID != 32857 && packet.ID != 32904 && packet.ID != 32840 &&
+		room.PirateRound() && room.StartedReport() && room.MasterSlot() == session.slot {
+		s.forwardPiratePeerFrame(session, room, packet)
+		return nil
+	}
 	preview := packet.Payload
 	if len(preview) > 48 {
 		preview = preview[:48]

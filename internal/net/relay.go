@@ -499,14 +499,16 @@ func relayForwardable(id uint16) bool {
 		return true
 	}
 	// The remainder of the peer feed goes on unchanged, as the reference does.
-	// The two exceptions are frames the round answers itself: forwarding the
-	// respawn request would offer the seat two grants, and the latency probe is
-	// answered for its sender alone.
+	// The three exceptions are frames the round answers itself: forwarding the
+	// respawn request would offer the seat two grants, the latency probe is
+	// answered for its sender alone, and a spawn group is already expanded by the
+	// host's local queue (cn-717 is one of the builds that does this), so sending
+	// it on would create every mob twice.
 	if id < 0x8000 {
 		return false
 	}
 	switch id {
-	case 32904, 32840:
+	case 32904, 32840, 32857:
 		return false
 	}
 	return true
