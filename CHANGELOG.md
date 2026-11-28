@@ -33,6 +33,28 @@
 
 根因是状态机，不是计分公式：NPC 泡封没有把座位置成 `bubbled`。
 
+第二处状态缺口是 **NPC 救出玩家**。第一次爆裂正常，第二次开始不计分，`Server.log` 里爆裂者
+自己仍是 `bubbled`：
+
+```text
+00:39:32.807 peer life slot=1 id=32787 kind=0 accepted=true
+             victim=1100000 victimState=bubbled actor=1000021
+00:39:37.725 peer life slot=0 id=32793 kind=1 accepted=false
+             victim=1100000 actor=1000198
+00:39:37.757 peer life slot=1 id=32903 kind=2 accepted=false
+             victim=1100000 actor=1000198
+00:39:37.758 peer life slot=1 id=32807 kind=3 accepted=false
+             victim=1100000 actor=1000198
+00:40:01.289 peer kick slot=0 kind=2 accepted=false
+             victim=1000000 actor=1100000
+             victimState=bubbled actorState=bubbled
+             succeeded=true special=true
+```
+
+客户端已经通过 `32903 gppPopOut` / `32807 gppRescue` 把 slot 1 救出，但服务端的
+`applyNpcFeed` 只处理 `LifeKnocked`，没有清掉 bubble。之后 slot 1 作为爆裂者时
+`actorState=bubbled`，`ApplyKick` 要求 actor 是 `active`，所以所有 `KickConfirmed` 都被拒。
+
 改动：
 
 - `BattleLife` 新增 `npcFeed`，只在狙击 `rel_pirate02_frontal` 打开；它和 `npcRounds` 分开，
@@ -41,6 +63,9 @@
   `bubbleSettled`；普通模式仍要求先有 `32787`。
 - NPC 作为 actor 的 `32787` 只移动玩家状态（泡泡/直接死亡），不计任何分；
   NPC 作为 victim 的 life/kick 帧返回“未计分但可转发”，不再在游戏连接路径上提前丢弃。
+- `applyNpcFeed` 对 NPC 的 `32903 gppPopOut` / `32807 gppRescue` 做 `bubbled → active`，
+  清除 `bubbleSettled` / 临时状态，**不给 NPC 或任何座位加营救分**；这样被救出的玩家之后
+  作为爆裂者仍是 `active`。
 - `ApplyKick` 对 NPC victim/actor 走 `npcForward`：只转发，不增加 Pang；玩家爆裂玩家仍走
   原有 `KickConfirmed` 路径计分。
 
@@ -51,8 +76,8 @@
 爆裂者计分。若把狙击也设成 `npcRounds`，玩家刷 NPC 就能刷到 40 分，和这张 PvP 图的设计冲突。
 
 影响：`npcFeed` 只在 `mode 12 + rel_pirate02_frontal` 生效；普通狙击图、海盗 6 张图、
-PVE 16 和其他模式（1/3/8/13/14/18/19/20）不变。验证：`go build` / `go vet` / 临时单测通过；
-真机双人局待验收。
+PVE 16 和其他模式（1/3/8/13/14/18/19/20）不变。验证：`go build` / `go vet` / 临时单测覆盖
+「NPC 泡封 → NPC 救出 → 玩家再爆裂」通过；真机双人局待验收。
 
 ### 狙击：海盗船正面突破的 NPC 同步
 

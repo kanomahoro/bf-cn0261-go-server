@@ -117,10 +117,12 @@ applied  = after - before'           # 界面与结果表都显示这个值
 
 - **状态**：NPC 可以把玩家泡封；客户端对这条链路只发 `32801 gppLockInto`。`BattleLife.npcFeed`
   允许该回合把 `active/stunned` 的受害座位置成 `bubbled`，这样之后玩家射爆/踢爆时
-  `KickConfirmed special=true` 仍能正常计分。
+  `KickConfirmed special=true` 仍能正常计分。NPC 救出玩家时（`32903 gppPopOut` /
+  `32807 gppRescue`）也要把 `bubbled → active` 清掉，否则该玩家接下来作为爆裂者会被判成
+  `actorState=bubbled`，所有爆裂都不计分。
 - **计分**：只有 `ScoreMember` 里的玩家座位（以及服务端 Bot）能得分。NPC 作为 victim 的
   bubble/pang 一律不加分；NPC 作为 actor 只改玩家状态，不加分。life/kick 帧仍原样转发，
-  所以客户端 HUD 的 NPC 互相击杀表现不受影响。
+  所以客户端 HUD 的 NPC 互相击杀表现不受影响。NPC 救出玩家同样不记营救分。
 
 `npcFeed` 和 `npcRounds` 必须分开：后者是海盗 101 / PVE 16 的“NPC 击杀给玩家计分”，
 狙击 AI 图不能打开它，否则队伍可以刷 NPC 到 40 分。Fantasy 的 `CreditKill`/`CreditAction`

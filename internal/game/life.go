@@ -891,28 +891,46 @@ func (l *BattleLife) applyNpcActor(sourceSlot uint8, victimSlot uint8, event pro
 
 // applyNpcFeed handles one report whose attacker is a client-hosted NPC on the
 // sniper AI map. The NPC is not a score member, so only the seat's life state
-// moves: a knockdown bubbles (or directly kills) the victim, while every other
-// event is passed through for the caller to forward. Returning a nil error is
-// what lets the game connection carry the report to the other seats; relay
-// traffic is already forwarded by the relay itself.
+// moves: a knockdown bubbles (or directly kills) the victim, a pop-out/rescue
+// releases a bubbled seat, and every other event is passed through for the
+// caller to forward. Returning a nil error is what lets the game connection
+// carry the report to the other seats; relay traffic is already forwarded by the
+// relay itself.
 func (l *BattleLife) applyNpcFeed(sourceSlot uint8, victimSlot uint8, event protocol.PeerLifeEvent) (bool, error) {
-	if event.Kind != protocol.LifeKnocked {
-		return false, nil
+	switch event.Kind {
+	case protocol.LifeKnocked:
+		if sourceSlot != victimSlot {
+			return false, nil
+		}
+		victim := &l.players[victimSlot]
+		if !hittable(victim.state) {
+			return false, nil
+		}
+		if event.DirectDeath {
+			victim.state = stateDying
+		} else {
+			victim.state = stateBubbled
+		}
+		victim.bubbleSettled = false
+		victim.deadReported = false
+		l.clearTransient(victim)
+		return true, nil
+
+	case protocol.LifePopOut, protocol.LifeRescue:
+		// The map's NPCs also rescue a bubbled seat. Release the bubble here; the
+		// NPC is not a score member, so this must not credit a rescue to anybody.
+		if sourceSlot != victimSlot {
+			return false, nil
+		}
+		victim := &l.players[victimSlot]
+		if victim.state != stateBubbled {
+			return false, nil
+		}
+		victim.state = stateActive
+		victim.bubbleSettled = false
+		victim.respawnAsked = nil
+		l.clearTransient(victim)
+		return true, nil
 	}
-	if sourceSlot != victimSlot {
-		return false, nil
-	}
-	victim := &l.players[victimSlot]
-	if !hittable(victim.state) {
-		return false, nil
-	}
-	if event.DirectDeath {
-		victim.state = stateDying
-	} else {
-		victim.state = stateBubbled
-	}
-	victim.bubbleSettled = false
-	victim.deadReported = false
-	l.clearTransient(victim)
-	return true, nil
+	return false, nil
 }
