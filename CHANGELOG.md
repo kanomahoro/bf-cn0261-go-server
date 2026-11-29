@@ -1135,7 +1135,7 @@ r8 真机测出的两个问题，改动全部落在 `mode == 19` 内，老模式
   `roundAfterDeparture` 又因 `phase != playing` 直接 `cancelRound`，客户端停在「准备 / 禁止退出」界面。
   现在爆破系列进行中（`BombSeriesActive`）先**保留座位**并起 20 秒宽限（`bombRelayGraceWait`），
   客户端用同一个 relay key 重新注册即可接上；宽限到点仍无 relay 且游戏连接还在，才按原逻辑释放
-  （该宽限后于未发布修正**改为 60 秒**，与中继注册窗口对齐）
+  （该宽限后于 **v1.2.0** 改为 60 秒，与中继注册窗口对齐）
 - **诊断日志**：`[Bomb] series started` / `[Bomb] next sub-round` 带 `map`；复活打 `[Bomb] revive used`；
   relay 宽限打 `[Bomb] relay transport dropped during the series; holding the seat` / `came back` /
   `did not come back`
@@ -1421,8 +1421,8 @@ v0.2.0（道具战）之上移植僵尸模式（mode 8），真机验收通过�
 - **地图沿用竞技/道具的普通图池**：原版把僵尸大战开在所有无道具地图上（2018 万圣节
   活动原文 "모든 노템전 맵"，韩服最常见的僵尸图「서든어택 제3보급창고」就是
   `rel_Sudden01_Warehouse`）。`Random` 也从普通图池抽；`rel_zombie*` 属于模式 16 的
-  PVE BOSS，与本模式无关。人数当时维持 8 席（4v4 上限，后于「未发布 — 普通模式扩到十二座」
-  改为 12 席），与世界服的房间宽度无关。
+  PVE BOSS，与本模式无关。人数当时维持 8 席（4v4 上限，后于 **v1.2.0** 的「普通模式扩到
+  十二座」改为 12 席），与世界服的房间宽度无关。
 - 结算支持服务端裁决的胜方：S729 写入真实队伍（含 team 14）与 winner=14，僵尸局改用
   逐人 S705 胜负字（3 胜 / 2 负），因为两队比分表达不了 team 14；回到等待房时把
   team 14 复位成 1。落库仍按两队的 CHECK 约束映射（team 14 → 2），**不需要数据库迁移**。

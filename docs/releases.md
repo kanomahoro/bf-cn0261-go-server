@@ -236,7 +236,7 @@ the map ships no mission groups`、`[Pirate] wave / wave table / every wave clea
 
 > 当时以为两个合作模式的约定相反（海盗 `1`=通关、僵尸BOSS `2`=通关），页面按两套分别翻译。
 > 后来核对代码发现**两边同向**：`pirateSeatTeam` 与 `pveHumanTeam` 都是 `2`，即 `2`=座位方通关、
-> `1`=失败——该映射在 v1.1.0 之后的未发布修正里订正（见 `docs/admin.md` 现值）。
+> `1`=失败——该映射在 v1.2.0 的修正里订正（见 `docs/admin.md` 现值）。
 
 改动：
 
