@@ -11,17 +11,18 @@ Copyright (c) 2026 kanomahoro. 本项目以 MIT 协议开源，全文见 [LICENS
 
 [![MIT License](https://img.shields.io/badge/License-MIT-D22128?style=flat-square)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-1.27+-00ADD8?style=flat-square&logo=go)
-![Version](https://img.shields.io/badge/version-v1.2.0-blue?style=flat-square)
+![Version](https://img.shields.io/badge/version-v1.3.0-blue?style=flat-square)
 
 Bubble Fighter CN0261(cn-717) 服务端的 Go 重写版：单二进制、无 cgo，协议与数据库结构对齐 C++ 原版，
 中继与部分模式的网络行为对齐 `BubbleFighter.Fantasy`。
 仓库：<https://github.com/kanomahoro/bf-cn0261-go-server>
 
-当前版本 **v1.2.0**：客户端 11 个可选模式全部实现，外加单人教程（25 关），
+当前版本 **v1.3.0**：客户端 11 个可选模式全部实现，外加单人教程（25 关），
 均已跑通「登录 → 广场 → 建房 → 对局 → 结算落库 → 回房」完整闭环。
-本版把普通模式房间扩到 **12 座**（海盗 101 / 僵尸 BOSS 16 仍是 4 座）、击杀上限改为服务端自定的 **40**，
-并修掉广场换装不刷新。逐条变更以 [`CHANGELOG.md`](CHANGELOG.md) 为准。
+本版修掉教程关卡内死亡无法复活，并补齐海盗 / 狙击 NPC 的多人同步，以及
+NPC、自雷、炮塔泡封后爆裂不计分的几处状态机缺口。逐条变更以 [`CHANGELOG.md`](CHANGELOG.md) 为准。
 
+- **v1.3.0** 教程关卡内复活 / 海盗与狙击 NPC 同步 / NPC 泡封后爆裂计分 / 自雷与炮塔泡封后的踢爆计分
 - **v1.2.0** 十二座 / 击杀上限 40 / 僵尸局不吃击杀上限 / 爆破中继宽限 60 s / 广场换装即时可见；
   老库需手工把结算座位的 `CHECK` 放宽到 `slot < 12`（见 [`database/README.md`](database/README.md)）
 - **v1.1.0** 单一数据库基线 + 表结构校验；中继改为参考实现的透传策略（≥`0x8000` 原样转发）
@@ -105,7 +106,7 @@ go build -o bin/bfserver ./cmd/bfserver
 
 # 发布构建（-s -w 与 -buildvcs=false 不能省：前者省 4 MB 符号表，后者保证产物可复现）
 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./cmd/bfserver
-./bfserver --version    # BubbleFighter CN0261 Go Server v1.2.0  By:rurudoo
+./bfserver --version    # BubbleFighter CN0261 Go Server v1.3.0  By:rurudoo
 ```
 
 版本号写在 `cmd/bfserver/main.go` 的 `Version`，出号时与 README badge、CHANGELOG、安装脚本四处一起改。

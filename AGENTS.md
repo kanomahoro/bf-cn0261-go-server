@@ -110,9 +110,9 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 - 提交前跑 `go build ./...` 与 `go vet ./...`；没有明确要求**不要 push**。
 - 仓库不收录 `*_test.go`（`.gitignore`），临时测试验证完删掉。
 
-## 9. 当前未发布状态（2026-11）
+## 9. 当前版本状态（2026-11）
 
-版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有六条：
+版本 **v1.3.0**（2026-11-29 发布），`CHANGELOG.md` 顶部「v1.3.0」段有六条：
 
 1. 教程关卡内复活（prologue 客户端自选 `index=1`，编号关卡服务端回 `marker 11`）。
 2. 海盗营救公主 / 皮蛋小屋的 NPC 同步：游戏连接上的 AI / 固定刷怪器帧现在也会透传；

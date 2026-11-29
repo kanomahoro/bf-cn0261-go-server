@@ -3,10 +3,10 @@
 # 用法与参数说明：bash bfserver-install.sh --help（文本在下面的 usage() 里）
 set -Eeuo pipefail
 
-VERSION="1.2.0"
+VERSION="1.3.0"
 REPO="kanomahoro/bf-cn0261-go-server"
 BIN_ASSET="bfserver-linux-amd64-v${VERSION}.tar.gz"
-BIN_SHA256="31ab80594e46e56b1d841dbe72af68ea4a4e3bc24c3eb0684f223ab03759f710"
+BIN_SHA256="ca564ab47d7c7180f6131da6e8714d8e97e003e5dd092f87c71e91d89fac0026"
 PREFIX="/opt/bfserver"
 SERVICE="bfserver"
 DB_NAME="bubblefighter_cn0261"

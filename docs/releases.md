@@ -7,6 +7,7 @@
 
 | 版本 | commit | tag | 交付包 | 状态 |
 | --- | --- | --- | --- | --- |
+| v1.3.0 | 见下 | `v1.3.0` | `bfserver-linux-amd64-v1.3.0.tar.gz` 等 5 个资产 + `SHA256SUMS` | **已出号，待上传资产**（教程复活 + NPC 同步与泡封计分） |
 | v1.2.0 | `2618eb2` | `v1.2.0` | `bfserver-linux-amd64-v1.2.0.tar.gz` 等 5 个资产 + `SHA256SUMS` | **正式发布**（资产已上传，2026-11-19） |
 | v1.1.0 | 见下 | `v1.1.0` | `bfserver-linux-amd64-v1.1.0.tar.gz` 等资产 | **正式发布**（数据库基线 + 中继透传 + 结构校验） |
 | v1.0.0 | 见下 | `v1.0.0` | `bfserver-linux-amd64-v1.0.0.tar.gz` 等 5 个资产 | **正式发布**（11 个模式全部验收） |
@@ -80,6 +81,37 @@ PVE 积分诊断：分数单位前 5 条 Info + 结算计数 + 未认领房级�
 | `bfserver-win64-v0.9.19-pveboss-r4-20261114.zip` | `5d76e170558ab1e38b56e79a5e32a703623a8c0ec72647f0bb80cefaef55c4ad` |
 | `bfserver.exe`（包内） | `36d07c7a2ce282ec0757eeba3da7eec1a858ed0168436abff94ad0e6b17fd928` |
 | `bfserver-linux-amd64` | `6a7a86fb1215aa7910b7cf3ad8302302a2fdad897925e5feb492a168f7e768ec` |
+
+## v1.3.0 — 教程复活 + NPC 同步与泡封计分
+
+实际代码修复覆盖 11 个提交（`c3ee385..e21c85f`）；`v1.2.0` 之后另有三个纯文档提交
+（`bd5a816`、`0521673`、`aab78e9`）随本版一起发布。
+
+1. **教程关卡内复活**：`C704` 回显 `S707`，`C705` 回 `S708`（`marker 11`）；prologue 由客户端
+   自选 `index=1`，编号关卡回到起始点
+2. **海盗 NPC 同步**：`npc_pirate03_prison01-03` / `npc_village08_daohouse01-03` 的游戏连接 AI、
+   固定刷怪器帧透传给其他座位；`32857` 不再从中继转发（房主本地展开）
+3. **狙击 NPC 同步**：`rel_pirate02_frontal` 开局 16 个 `32892` 创建帧走游戏连接，已纳入
+   `SniperAiRound` 的房主兜底
+4. **狙击 NPC 泡封/救援计分**：`npcFeed` 只在这张图打开，`32801` 允许 `active → bubbled`；
+   NPC 的 `32903/32807` 把被救玩家清回 `active`；NPC 的 life/kick 帧只转发不计分
+5. **竞技自雷泡封计分**：`selfDamage` 在 `1/3/12/19/20` 接受 `victim == actor` 的 `32787/32788`，
+   只改状态不加分，敌人的 `KickConfirmed` 正常 +1
+6. **道具战炮塔泡封计分**：`npcFeed` 增加 `mode 3`，炮塔（非座位 actor）只把受害者置成
+   `bubbled`，玩家踢爆仍按原路径 +1
+
+文档同步：README / CHANGELOG / AGENTS.md / docs（release、releases、design、logging）。
+
+| 资产 | sha256 |
+| --- | --- |
+| `bfserver-linux-amd64-v1.3.0.tar.gz` | `ca564ab47d7c7180f6131da6e8714d8e97e003e5dd092f87c71e91d89fac0026` |
+| `bfserver-linux-arm64-v1.3.0.tar.gz` | `6edece2e8eead760c24a0ad5b0098a3046d3abc3eb4843d6b5363d379f0f4cc8` |
+| `bfserver-android-arm64-v1.3.0.tar.gz` | `dd64ccc03d9f70e91b423f1339f2c22085af1bb8e2978f713454cbc50970ddd4` |
+| `bfserver-windows-amd64-v1.3.0.zip` | `8167baa4b960d82264d7ea80f146a8d408cf3975faad950c71e8da11b44f8054` |
+| `bfserver-windows-arm64-v1.3.0.zip` | `c37eda07ddb097cf601224b4a0ba3b50aa18d1b150350e52a44086693e51b7dc` |
+
+构建参数：`CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w"`；tar.gz 用固定
+`--mtime/--owner/--group`，zip 固定 `date_time=(2026,1,1)`，同一提交可复现。
 
 ## v1.2.0 — 十二座 + 比分上限 40 + 广场换装修复
 
