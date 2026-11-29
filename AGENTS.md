@@ -122,7 +122,8 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 4. 狙击 NPC 泡封玩家后的爆裂计分：`BattleLife.npcFeed` 只在这张图打开，允许 `32801` 把
    `active → bubbled`，NPC 的 life/kick 帧只转发不计分；NPC 的 `32903/32807` 救出玩家时
    也要清回 `active`，否则该玩家之后爆裂会被判成 `actorState=bubbled`。玩家爆裂仍按
-   `KickConfirmed` 计分。普通狙击图和其它模式不变，真机待验收。
+   `KickConfirmed` 计分。2026-11-29 双人局三项真机通过（含自我脱出、同队营救后再泡封），
+   PVE 16 回归无异常；普通狙击图和其它模式不变。
 
 ## 10. 常见坑
 
