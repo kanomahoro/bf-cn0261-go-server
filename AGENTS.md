@@ -29,7 +29,7 @@ go test ./...          # 仓库不带 *_test.go；本地临时测试验证后删
 go run ./cmd/bfserver --check-config   # 不连库，只校验配置与 6 个数据表
 ```
 
-发布构建（顺序与 flag 不能改）：
+发布构建（顺序与 flag 不能改；Release 共五个资产，逐平台命令见 `docs/release.md` 第 2 步）：
 
 ```bash
 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./cmd/bfserver
@@ -105,8 +105,9 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 
 - 改功能时**三处一起改**：README 模式表、CHANGELOG（未发布段或对应版本）、对应 `<MODE>.md`。
 - 修 bug 一律进 CHANGELOG：写「现象 / 根因 / 证据 / 改动 / 影响」，不要只写「修好了」。
-- 出号时才改版本号，四处一致：`cmd/bfserver/main.go` 的 `Version`、README badge/正文、
-  `tools/bfserver-install.sh` 的 `VERSION`；流程见 `docs/release.md`。
+- 出号时才改版本号：`cmd/bfserver/main.go` 的 `Version`、README badge/正文、
+  `tools/bfserver-install.sh` 的 `VERSION`，以及 `docs/release.md` 的「当前已出到」和
+  `docs/releases.md` 的版本表/新版本章节；清单以 `docs/release.md` 第 1 步为准。
 - 提交前跑 `go build ./...` 与 `go vet ./...`；没有明确要求**不要 push**。
 - 仓库不收录 `*_test.go`（`.gitignore`），临时测试验证完删掉。
 
