@@ -23,11 +23,17 @@ func (s *Server) bindLife(room *Room) error {
 	// mob victim and a mob attacker would otherwise look like a protocol error and
 	// cost the connection.
 	life.npcRounds = room.Setting.Game.Mode == pirateModeID || room.Setting.Game.Mode == pveBossModeID
-	// The sniper AI map's NPCs are not score members: they may bubble a seat, but
-	// only the seat's state moves. A later player pop still scores through the
-	// ordinary kick path. Do not fold this into npcRounds: that would count NPC
-	// kills toward the match total.
-	life.npcFeed = sniperAiSetting(room.Setting.Game)
+	// A client-hosted NPC or device that bubbles a seat is not a score member: the
+	// seat's state moves so a later player pop still scores through the ordinary
+	// kick path, while no bubble/pang/rescue is credited to the NPC. The sniper AI
+	// map and the item battle's deployed turret report this way. Do not fold it
+	// into npcRounds: that would count NPC kills toward the match total.
+	life.npcFeed = sniperAiSetting(room.Setting.Game) ||
+		room.Setting.Game.Mode == itemModeID
+	// Only the ordinary two-team rounds with a bubble-and-rescue stage accept a
+	// self-inflicted stun or knock. The hot-blood modes (13/14/18) removed that
+	// stage, and the zombie, pirate and raid rounds are not this round family.
+	life.selfDamage = selfDamageMode(room.Setting.Game.Mode)
 	for slot := range room.slots {
 		entry := room.slots[slot]
 		if entry.session == nil {
@@ -41,6 +47,21 @@ func (s *Server) bindLife(room *Room) error {
 	room.published = [maxRoomSlots]protocol.BattleScore{}
 	room.teamScores = [2]uint16{}
 	return nil
+}
+
+// selfDamageMode reports whether the round is one of the ordinary two-team
+// battles that keep the bubble-and-rescue stage: the normal battle (1), the item
+// battle (3), the sniper battle (12), the bomb mission (19) and the Captain
+// battle (20). Only there can a grenade or item effect bubble its own thrower
+// and an opponent still pop that bubble for a pang. The hot-blood modes
+// (13/14/18) removed the bubble stage, and the zombie, pirate and raid rounds
+// are not this round family, so they keep refusing a self-reported knock.
+func selfDamageMode(mode uint32) bool {
+	switch mode {
+	case 1, itemModeID, sniperModeID, bombModeID, captainModeID:
+		return true
+	}
+	return false
 }
 
 // objectFor returns the round object id of a slot.
@@ -142,7 +163,7 @@ func (s *Server) handlePeerLife(session *Session, packet protocol.Packet, fromRe
 	if err != nil {
 		return err
 	}
-	accepted, err := life.Apply(uint8(session.slot), event, false)
+	accepted, err := life.Apply(uint8(session.slot), event)
 	if err != nil {
 		return err
 	}

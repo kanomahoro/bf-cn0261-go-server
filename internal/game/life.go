@@ -72,12 +72,20 @@ type BattleLife struct {
 	// Those reports score for the character they name, or change the seat's state
 	// when the attacker is a mob (2026-11-14: bubbles, pops and rescues counted 0).
 	npcRounds bool
-	// npcFeed marks the sniper battle's client-hosted AI map. Its NPCs can bubble
-	// a seat, but they are not score members: the seat still has to enter the
-	// bubble state so a later player pop scores, while NPC victims and attackers
-	// are forwarded without any bubble/pang credit. It is deliberately separate
-	// from npcRounds, which scores the pirate and raid mobs.
+	// npcFeed marks a round whose client-hosted NPCs or devices can bubble a
+	// seat without being score members: the sniper battle's AI map and the item
+	// battle's deployed turret. The seat still has to enter the bubble state so a
+	// later player pop scores, while NPC/device victims and attackers are
+	// forwarded without any bubble/pang credit. It is deliberately separate from
+	// npcRounds, which scores the pirate and raid mobs.
 	npcFeed bool
+	// selfDamage marks the ordinary two-team rounds that keep the bubble-and-
+	// rescue stage. There a grenade or item effect can stun or bubble the seat
+	// that caused it, and the client reports that as a knock whose actor is the
+	// victim. The seat must enter the state so a later opponent pop scores; the
+	// thrower is never credited. The hot-blood, zombie, pirate and raid rounds
+	// keep refusing a self-reported knock exactly as before.
+	selfDamage bool
 	// specialKickScores marks the round whose client reports a bubble popped by a
 	// weapon as a special kick: the sniper battle, the one mode where that report
 	// was seen (2026-11-11). Any other round keeps refusing it, so a mode that
@@ -293,7 +301,7 @@ func (l *BattleLife) BoundObject(object uint32) bool {
 }
 
 // Apply processes one life event reported by sourceSlot.
-func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allowSelfDamage bool) (bool, error) {
+func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent) (bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	victimSlot, err := l.find(event.VictimObject)
@@ -394,10 +402,13 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 	if event.Kind == protocol.LifeTryRescue {
 		reporter = actorSlot
 	}
-	selfDamage := allowSelfDamage &&
+	// A self-inflicted stun or knock is a real client report in the ordinary
+	// two-team rounds: the actor and the victim are the same seat. It only moves
+	// that seat's state; no counter may be credited to the thrower.
+	selfHit := l.selfDamage &&
 		(event.Kind == protocol.LifeKnocked || event.Kind == protocol.LifeStunned) &&
 		victimSlot == actorSlot
-	if sourceSlot != reporter || (victimSlot == actorSlot && !selfDamage) {
+	if sourceSlot != reporter || (victimSlot == actorSlot && !selfHit) {
 		return false, fmt.Errorf("life event was not sent by its authenticated reporter")
 	}
 
@@ -406,7 +417,7 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 
 	switch event.Kind {
 	case protocol.LifeStunned:
-		if (!selfDamage && !l.opposes(victim.team, actor.team)) || victim.state != stateActive {
+		if (!selfHit && !l.opposes(victim.team, actor.team)) || victim.state != stateActive {
 			return false, nil
 		}
 		victim.state = stateStunned
@@ -420,7 +431,7 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 			elapsed = (tick - *victim.knockTick) & 0xFFFFFF
 		}
 		opponents := l.opposes(victim.team, actor.team)
-		if (!selfDamage && !opponents) || !hittable(victim.state) ||
+		if (!selfHit && !opponents) || !hittable(victim.state) ||
 			elapsed == 0 || elapsed >= 0x800000 {
 			return false, nil
 		}
@@ -440,12 +451,12 @@ func (l *BattleLife) Apply(sourceSlot uint8, event protocol.PeerLifeEvent, allow
 		// attacker with the pang, which is also what puts the +1 on their team,
 		// because a team's score is the sum of its members' pang counts.
 		if event.DirectDeath {
-			if l.opposes(victim.team, actor.team) && !selfDamage {
+			if l.opposes(victim.team, actor.team) && !selfHit {
 				increment(&actor.score.PangCount)
 			}
 			return true, nil
 		}
-		if l.opposes(victim.team, actor.team) {
+		if !selfHit && l.opposes(victim.team, actor.team) {
 			increment(&actor.score.BubbleCount)
 		}
 		return true, nil

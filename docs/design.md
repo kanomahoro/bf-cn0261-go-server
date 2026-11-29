@@ -110,24 +110,48 @@ applied  = after - before'           # 界面与结果表都显示这个值
   里面，现场可以直接对数；`S729` 被协议拒绝、角色重载失败、`S105` 刷新失败这三种玩家能
   感知的错误是 WARN
 
-## NPC 泡封与计分（狙击 AI 图）
+## NPC / 装置泡封与计分（狙击 AI 图、道具战炮塔）
 
-狙击 12 的 `rel_pirate02_frontal` 带客户端 AI：16 个 `CHR_SPAWNER` 的 gatekeeper / pirate / navy 不是
-服务端座位，不能按玩家计分。规则拆成两件事：
+客户端持有的 NPC 或装置不是服务端座位，不能按玩家计分。`BattleLife.npcFeed` 覆盖两类：
 
-- **状态**：NPC 可以把玩家泡封；客户端对这条链路只发 `32801 gppLockInto`。`BattleLife.npcFeed`
-  允许该回合把 `active/stunned` 的受害座位置成 `bubbled`，这样之后玩家射爆/踢爆时
-  `KickConfirmed special=true` 仍能正常计分。NPC 救出玩家时（`32903 gppPopOut` /
-  `32807 gppRescue`）也要把 `bubbled → active` 清掉，否则该玩家接下来作为爆裂者会被判成
+- **狙击 12 的 `rel_pirate02_frontal`**：16 个 `CHR_SPAWNER` 的 gatekeeper / pirate / navy 由房主
+  客户端创建；客户端对“NPC 泡玩家”只发 `32801 gppLockInto`。
+- **道具战 3 的炮塔（HUD 名 `npc_torrect`）**：受害者本人上报 `32787 gppKnock`，actor 是炮塔对象
+  （2026-11-29 日志里的 `1000008` / `1100016`，落在玩家对象分区内、但不是绑定座位），
+  `find(actor)` 失败。
+
+规则拆成两件事：
+
+- **状态**：`npcFeed` 允许 `32801` 把 `active/stunned` 的受害座位置成 `bubbled`；`32787` 的非座位
+  actor 同样只移动该座位的状态（普通泡封或直接死亡）。NPC/装置救出玩家时（`32903 gppPopOut` /
+  `32807 gppRescue`）要把 `bubbled → active` 清掉，否则该玩家之后作为爆裂者会被判成
   `actorState=bubbled`，所有爆裂都不计分。
-- **计分**：只有 `ScoreMember` 里的玩家座位（以及服务端 Bot）能得分。NPC 作为 victim 的
-  bubble/pang 一律不加分；NPC 作为 actor 只改玩家状态，不加分。life/kick 帧仍原样转发，
-  所以客户端 HUD 的 NPC 互相击杀表现不受影响。NPC 救出玩家同样不记营救分。
+- **计分**：只有 `ScoreMember` 里的玩家座位（以及服务端 Bot）能得分。NPC/装置作为 victim 的
+  bubble/pang 一律不加分；作为 actor 只改玩家状态，不加分。炮塔主人也不获得泡封分：报文里
+  只有炮塔对象（`1000008` / `1100016`），没有主人座位；炮塔主人客户端另发的
+  `C710 gcpGameUpdateScore` 命名的仍然是炮塔对象，不能用来补分。life/kick 帧仍原样转发，
+  所以客户端 HUD 的 NPC 表现不受影响。之后玩家踢爆/射爆仍按 `KickConfirmed` 计分。
 
 `npcFeed` 和 `npcRounds` 必须分开：后者是海盗 101 / PVE 16 的“NPC 击杀给玩家计分”，
-狙击 AI 图不能打开它，否则队伍可以刷 NPC 到 40 分。Fantasy 的 `CreditKill`/`CreditAction`
-同样只认座位；`RoundFlow.Life` 的 `Bubbled` 即使 initiator 是 NPC 也会执行
-`actor.Life.Bubble()`，但 reporter 为 `null`，因此只改状态、不加分。
+狙击 AI 图和道具战都不能打开它，否则可以刷 NPC/炮塔到 40 分。Fantasy 的
+`CreditKill`/`CreditAction` 同样只认座位；`RoundFlow.Life` 的 `Bubbled` 即使 initiator 是 NPC
+也会执行 `actor.Life.Bubble()`，但 reporter 为 `null`，因此只改状态、不加分。
+
+## 自伤泡封与计分（竞技模式）
+
+普通两队、保留泡封—营救阶段的模式（`1/3/12/19/20`）里，手雷或道具效果可以先把投掷者自己
+眩晕、再泡封。客户端对这条链路先发 `32788 gppStun`、再发 `32787 gppKnock`，**victim == actor
+== 自己**：
+
+- `BattleLife.selfDamage` 只在这些模式打开；`Apply` 接受这类自伤事件，把它当成普通的状态迁移
+  （`active → stunned → bubbled`），不计 `BubbleCount`、不计 `PangCount`。
+- 之后的 `32801` 和对面的 `KickStart → KickTry → KickConfirmed` 走原路径，踢爆者 +1 Pang；
+  这正是“自己炸自己，敌人踢爆要加分”的修复。
+- 热血模式（`13/14/18`）没有泡封阶段，僵尸（`8`）、海盗（`101`）、PVE（`16`）不是这个回合族，
+  继续拒绝 `victim == actor` 的 `32787/32788`，旧行为不变。
+
+2026-11-29 `mode 1` 日志复现 4 次：自伤 `32787/32788` 被“不是认证报告者”拒掉，`32801` 与
+三次踢击全部因 `victimState=active` 被拒，随后 `32836` 直接死亡——击杀者的 Pang 从未发生。
 
 ## 队伍分配与平衡
 

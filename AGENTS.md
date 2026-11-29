@@ -112,7 +112,7 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 
 ## 9. 当前未发布状态（2026-11）
 
-版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有四条：
+版本仍是 **v1.2.0**，`CHANGELOG.md` 顶部「未发布」段有六条：
 
 1. 教程关卡内复活（prologue 客户端自选 `index=1`，编号关卡服务端回 `marker 11`）。
 2. 海盗营救公主 / 皮蛋小屋的 NPC 同步：游戏连接上的 AI / 固定刷怪器帧现在也会透传；
@@ -124,6 +124,14 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
    也要清回 `active`，否则该玩家之后爆裂会被判成 `actorState=bubbled`。玩家爆裂仍按
    `KickConfirmed` 计分。2026-11-29 双人局三项真机通过（含自我脱出、同队营救后再泡封），
    PVE 16 回归无异常；普通狙击图和其它模式不变。
+5. 竞技自雷泡封后踢爆计分：`BattleLife.selfDamage` 只在普通两队且保留泡封—营救阶段的
+   `1/3/12/19/20` 打开，接受 `victim == actor` 的 `32787/32788`，只改状态、不给投掷者
+   加 `BubbleCount/PangCount`；敌人随后的 `KickConfirmed` 正常 +1。`13/14/18` 无泡封阶段，
+   `8/101/16` 保持拒绝。2026-11-29 `mode 1` 日志复现 4 次，临时单测通过。
+6. 道具战炮塔泡封后踢爆计分：`npcFeed` 增加 `mode 3`；炮塔以非座位 actor（`1000008` /
+   `1100016`）上报 `32787`，复用 `applyNpcFeed` 只把受害者置成 `bubbled`、不计分，随后
+   玩家踢爆按原路径 +1。`specialKickScores` 不改（日志里 `32795 special=false`）。只影响
+   道具战，狙击/海盗/PVE 不变。2026-11-29 第二局 `mode 3` 日志复现 2 次，临时单测通过。
 
 ## 10. 常见坑
 
@@ -134,4 +142,5 @@ CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w" -o bfserver ./
 | 启动报 `database structure does not match this build` | 库结构与二进制不一致；按报错补结构或 `migrate.sh --force`（先备份） |
 | 广场留下幽灵座位 | 断线顺序：`closing` 是否先置，是否所有回流都走 `enterPlaza` |
 | 某模式包被错误处理器接走 | 教程 / 海盗 / PVE 闸门必须在 `switch` 之前；看 `[Session] handle failure` |
-| 只有天使救援图 / 狙击正面突破的 NPC 不动、不同步，或 NPC 泡封后爆裂不计分 | 游戏连接 gpp 帧是否透传；`32857` 是否被误转发；`32801` 是否进入 `bubbled`；见 `PIRATE.md` §3.2、`docs/design.md` 的「NPC 泡封与计分」 |
+| 只有天使救援图 / 狙击正面突破的 NPC 不动、不同步，或 NPC 泡封后爆裂不计分 | 游戏连接 gpp 帧是否透传；`32857` 是否被误转发；`32801` 是否进入 `bubbled`；见 `PIRATE.md` §3.2、`docs/design.md` 的「NPC / 装置泡封与计分」 |
+| 自雷或道具战炮塔泡封后，敌人踢爆不计分 | 搜 `peer life ... accepted=false` / `peer kick kind=2 accepted=false`；确认该模式 `BattleLife.selfDamage` / `npcFeed` 是否覆盖；`32801` 是否把 `active` 置成 `bubbled`；见 `docs/design.md` 的「自伤泡封与计分」「NPC / 装置泡封与计分」 |

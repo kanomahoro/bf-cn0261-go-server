@@ -2,6 +2,78 @@
 
 ## 未发布（准备推送，版本号待定）
 
+### 竞技：自雷泡封后敌人踢爆不计分
+
+现象：普通竞技（`mode 1`）里，玩家用手雷把自己炸成泡泡，再由敌人踢爆，踢爆者不加分；
+玩家泡玩家、敌人泡玩家都正常。
+
+日志证据（`Server.log`，2026-11-29，room 1，mode 1，1v1，同一局复现 4 次）：
+
+```text
+15:31:13.272 relay packet rejected session=2 id=32788
+             error="life event was not sent by its authenticated reporter"
+             hex=e0c81000e0c81000...        # victim=actor=1100000（自己）
+15:31:13.273 relay packet rejected session=2 id=32787
+             error="life event was not sent by its authenticated reporter"
+15:31:14.838 peer life slot=1 id=32801 accepted=false
+             victim=1100000 victimState=active
+15:31:18.990 peer kick slot=0 kind=0 accepted=false victimState=active
+15:31:19.054 peer kick slot=1 kind=2 accepted=false succeeded=true special=false
+```
+
+根因是状态机：`handlePeerLife` 一直把 `allowSelfDamage` 传成 `false`，`Apply` 在
+“victim == actor 且未允许自伤”时直接返回“不是认证报告者”的错误，`32788/32787` 都被丢掉。
+自伤没有把座位推进 `stunned/bubbled`，`32801` 随后也因 `victimState=active` 被拒；
+敌人的 `KickStart/KickTry/KickConfirmed` 全部要求 `victim.state == bubbled`，所以整条计分链为空。
+客户端泡泡和死亡表现正常，只是服务端状态没跟上。
+
+改动：
+
+- `BattleLife` 新增回合级 `selfDamage`，由 `bindLife` 按模式置位；`Apply` 不再接收每次调用的
+  `allowSelfDamage` 参数。
+- `selfDamage` 只在**普通两队且保留泡封—营救阶段**的模式打开：`1/3/12/19/20`。
+  `13/14/18` 没有泡封阶段，`8/101/16` 不是这个回合族，保持拒绝。
+- 自伤只改状态：`BubbleCount` 和 `PangCount` 都不加（直接死亡分支原本就有 `!selfDamage`，
+  泡封计数补上同样的保护，单座模式即使以后接入也不会给自己加分）。
+- 自伤之后的 `32801`、敌人 `KickStart/KickTry/KickConfirmed` 走原有路径，踢爆者 +1 Pang。
+
+影响：只改变 `1/3/12/19/20` 中 `victim == actor` 的 `32787/32788`；其余事件、其余模式完全不变。
+2026-11-29 临时单测覆盖“自伤 → 敌人踢爆 +1”和“关闭时仍拒绝”通过。
+
+### 道具战：炮塔泡封玩家后踢爆不计分
+
+现象：道具战（`mode 3`）里，玩家被敌人放下的炮塔泡封，再由敌人踢爆，踢爆者不加分；
+HUD 两边都显示泡封来源是 `npc_torrect`（炮塔）。玩家互相泡封正常。
+
+日志证据（`Server.item.log`，第二局，room 1，mode 3，1v1，同一局复现 2 次）：
+
+```text
+15:52:06.261 relay packet rejected session=2 id=32787
+             error="life event object was not initialized by this round"
+             hex=e0c8100048420f00...        # victim=1100000，actor=1000008（炮塔）
+15:52:07.544 peer life slot=1 id=32801 accepted=false victimState=active
+15:52:08.911 peer kick slot=1 kind=2 accepted=false succeeded=true special=false
+15:53:03.511 relay packet rejected session=1 id=32787
+             hex=40420f00f0c81000...        # victim=1000000，actor=1100016（炮塔）
+```
+
+炮塔是客户端持有的装置，不是服务端座位；受害者本人上报 `32787`，actor 是炮塔对象
+（`1000008` / `1100016`，落在玩家对象分区内、但不是绑定座位），因此 `find(actor)` 失败。
+`BattleLife.npcFeed` 原来只对狙击 AI 图打开，道具战没有这个分支，`Apply` 返回
+“life event object was not initialized”，座位仍是 `active`；随后的 `32801` 和踢爆链全部被拒。
+炮塔主人客户端另发的 `C710 gcpGameUpdateScore` 命名的还是炮塔对象，不含主人座位，不能用来补分。
+
+改动：
+
+- `bindLife` 让 `npcFeed` 同时覆盖道具战：`sniperAiSetting(...) || mode == itemModeID`。
+- 复用已有的 `applyNpcFeed`：非座位 actor 的 `32787` 只把受害者置成 `bubbled`（或直接死亡），
+  不计分；`32801` 随后正常标记 `bubbleSettled`；NPC/装置救出玩家时清回 `active`。
+- 踢爆仍按玩家自己的 `KickTry → KickConfirmed` 计分；炮塔和炮塔主人都不会得到泡封分。
+- `specialKickScores` 不动：两次日志里的 `32795` 都是 `special=false`。
+
+影响：只对 `mode 3` 生效；狙击 AI 图、海盗 101、PVE 16 和其它模式的 `npcFeed`/`npcRounds`
+路径不变。2026-11-29 临时单测覆盖“炮塔 actor → 玩家泡泡 → 敌人踢爆 +1”和“未开 `npcFeed` 时仍拒绝”通过。
+
 ### 狙击：NPC 泡封玩家后的爆裂计分
 
 现象：`rel_pirate02_frontal` 双人局里，玩家被 NPC 泡封后，再由另一名玩家射爆/踢爆，爆裂者
